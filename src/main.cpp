@@ -10,7 +10,7 @@
 using namespace sf;
 using namespace std;
 
-void directcalc(FloatRect& objectBounds, FloatRect& ballBounds, Vector2f& velocity, float speed, int brick = 0) {
+void directcalc(FloatRect& objectBounds, FloatRect& ballBounds, Vector2f& velocity, float speed) {
     float objectCenter = objectBounds.position.x + objectBounds.size.x / 2.f;
     float ballCenter = ballBounds.position.x + ballBounds.size.x / 2.f;
 
@@ -21,7 +21,9 @@ void directcalc(FloatRect& objectBounds, FloatRect& ballBounds, Vector2f& veloci
     float angle = hitOffset * maxAngle;
 
     velocity.x = speed * sin(angle);
-    if (velocity.y < 0.f)
+    //for top bottom brick =1 
+	// for left right brick = 2
+ if(velocity.y < 0.f)
     {
         velocity.y = speed * cos(angle);
     }
@@ -74,7 +76,7 @@ bool levelload(int lvl, int& r, int& c, vector<vector<int>>& bricks) {
     }
     return true;
 }
-void resetter(int &scoretxt, int &lives, int level, int r, int c, vector<vector<int>>& bricks, float &paddleX,Text &scrtxt,Text &livesText,int &ballstate,RectangleShape &paddle,CircleShape &ball) {
+void resetter(int &scoretxt, int &lives, int level, int &r, int &c, vector<vector<int>>& bricks, float &paddleX,Text &scrtxt,Text &livesText,int &ballstate,RectangleShape &paddle,CircleShape &ball) {
 	ballstate = 0;
     // Reset score
     scoretxt = 0;
@@ -131,7 +133,7 @@ struct LevelBtn {
 int main() {
     int r = 0, c = 0;
     vector<vector<int>> bricks;
-    int scoretxt = 0,lives = 3,option = 0,level = 1,ballstate = 0;
+    int scoretxt = 0, lives = 3, option = 0, level = 1, ballstate = 0;
     levelload(level, r, c, bricks);
     float paddleX = 250.f, ballX = 300.f, ballY = 400.f;
     RectangleShape paddle({ 100.f, 14.f });
@@ -368,6 +370,7 @@ int main() {
                     {
 
                         option = 1;
+						velocity = { 0.f, 0.f };
 						resetter(scoretxt, lives, level, r, c, bricks, paddleX, scoreText, livesText,ballstate,paddle,ball);
                     }
                     else if (option == 4 && nxtlvlbtn.getGlobalBounds().contains(mousePos))
@@ -508,6 +511,7 @@ int main() {
             {
                 option = 0;
             }
+            int bounce = 0;
             for (int rows = 0; rows < r; rows++)
             {
                 for (int cols = 0; cols < c; cols++)
@@ -522,17 +526,41 @@ int main() {
                         FloatRect brickBounds = brick.getGlobalBounds();
                         FloatRect ballBounds = ball.getGlobalBounds();
 
-                        if (brickBounds.findIntersection(ballBounds))
+                        if (const auto intersection = brickBounds.findIntersection(ballBounds) )
                         {
+                            float ballCenterX = ballBounds.position.x + ballBounds.size.x / 2.f;
+                            float ballCenterY = ballBounds.position.y + ballBounds.size.y / 2.f;
+                            float brickCenterX = brickBounds.position.x + brickBounds.size.x / 2.f;
+                            float brickCenterY = brickBounds.position.y + brickBounds.size.y / 2.f;
                             bricks[rows][cols]--;
                             scoreText.setString("Score: " + to_string(scoretxt += 10));
                             if (brickSound.getStatus() != Sound::Status::Playing)
                             {
                                 brickSound.play();
                             }
-                            directcalc(brickBounds, ballBounds, velocity, speed, 1); // brick = 1
-                        }
+                            if (bounce == 0)
+                            {
+                                bounce = 1;
+                                if (intersection->size.x < intersection->size.y)
+                                {
+                                    // Left or Right side hit
+                                    if (ballCenterX < brickCenterX)
+                                        velocity.x = -abs(velocity.x); // Hit LEFT side -> bounce left
+                                    else
+                                        velocity.x = abs(velocity.x);  // Hit RIGHT side -> bounce right
+                                }
+                                else
+                                {
+                                    // Top or Bottom face hit
+                                    if (ballCenterY < brickCenterY)
+                                        velocity.y = -abs(velocity.y); // Hit TOP face -> bounce up
+                                    else
+                                        velocity.y = abs(velocity.y);  // Hit BOTTOM face -> bounce down
+                                }
+                            }
 
+
+                            }
                         if (bricks[rows][cols] > 0)
                         {
                             window.draw(brick);
@@ -592,14 +620,23 @@ int main() {
 
                 }
             }
+            float ballCenterY = ballBounds.position.y + ballBounds.size.y / 2.f;
+            float paddleCenterY = paddleBounds.position.y + paddleBounds.size.y / 2.f;
 
             if (paddleBounds.findIntersection(ballBounds))
             {
-                if (paddleSound.getStatus() != Sound::Status::Playing)
+                // Only bounce if the ball is moving downward and hasn't already dropped below the paddle's midpoint
+                if (velocity.y > 0.f && ballCenterY <= paddleCenterY)
                 {
-                    paddleSound.play();
+                    if (paddleSound.getStatus() != Sound::Status::Playing)
+                    {
+                        paddleSound.play();
+                    }
+
+                    // Snap the ball cleanly onto the top surface of the paddle so it never sinks or double-triggers
+                    ball.setPosition({ ballBounds.position.x, paddleBounds.position.y - ballBounds.size.y });
+                    directcalc(paddleBounds, ballBounds, velocity, speed);
                 }
-                directcalc(paddleBounds, ballBounds, velocity, speed);
             }
             if (wincondition(r, c, bricks))
             {
@@ -639,10 +676,6 @@ int main() {
             for (int i = 0; i < 5; i++)
             {
                 window.draw(lvlBtns[i].shape);
-            }
-            if (!levelload(level, r, c, bricks))
-            {
-                cout << "Failed to load level " << level << "." << endl;
             }
             break;
         }
