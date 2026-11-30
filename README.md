@@ -13,9 +13,12 @@ A classic brick-breaker arcade game built in C++ using **SFML 3.0.2** for the **
 
 ## Screenshot
 
-![Block Buster Gameplay](screenshot.png)
+![Block Buster Gameplay]
+<img width="298" height="374" alt="Screenshot" src="https://github.com/user-attachments/assets/c65aa241-fa61-47f2-916c-1e7515f7ceac" />
 
-> *Note: Replace `screenshot.png` in the repository root with an actual gameplay screenshot before final submission.*
+
+
+
 
 ---
 
