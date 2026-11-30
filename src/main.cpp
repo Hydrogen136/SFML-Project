@@ -1,12 +1,14 @@
 #include <SFML/Graphics.hpp>
 #include <SFML/Audio.hpp>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <iostream>
 #include <cmath>
 #include <algorithm>
 #include <vector>
 #include <cstdlib>
+#include <ctime>
 
 using namespace sf;
 using namespace std;
@@ -77,21 +79,23 @@ bool levelload(int lvl, int& r, int& c, vector<vector<int>>& bricks) {
     }
     return true;
 }
-void resetter(int& scoretxt, int& lives, int level, int& r, int& c, vector<vector<int>>& bricks, float& paddleX, Text& scrtxt, Text& livesText, int& ballstate, RectangleShape& paddle, CircleShape& ball, bool& bonusActive) {
+void resetter(int& scoretxt, int& lives, int level, int& r, int& c, vector<vector<int>>& bricks, float& paddleX, float& ballX, float& ballY, Text& scrtxt, Text& livesText, int& ballstate, RectangleShape& paddle, CircleShape& ball, bool& bonusActive) {
     bonusActive = false;
     ballstate = 0;
     // Reset score
     scoretxt = 0;
     // Reset lives
     lives = 3;
-    
+
     // Reset paddle
     paddleX = 250.f;
     //setting strings 
     scrtxt.setString("Score: " + to_string(scoretxt));
     livesText.setString("Lives: " + to_string(lives));
     //reseting ball and paddle positions
-    ball.setPosition({ 300.f, 400.f });
+    ballX = paddleX + 44.f;
+    ballY = 638.f;
+    ball.setPosition({ ballX, ballY });
     paddle.setPosition({ paddleX, 650.f });
     // Reload the selected level
     levelload(level, r, c, bricks);
@@ -112,20 +116,51 @@ bool wincondition(int r, int c, vector<vector<int>>& bricks) {
 }
 bool loadsavegame(int& lives, int& level, int& scoretxt, int& r, int& c, vector<vector<int>>& bricks) {
 
-    ifstream savefile("data.txt");
+    ifstream savefile("savegame.txt");
     if (!savefile.is_open()) {
         cout << "Failed to load saved game data" << endl;
         return false;
     }
-    savefile >> level >> scoretxt >> lives >> r >> c;
-    bricks.assign(r, vector<int>(c));
-    for (int rows = 0; rows < r; rows++)
-    {
-        for (int cols = 0; cols < c; cols++)
-        {
-            savefile >> bricks[rows][cols];
+
+    string line;
+    if (!getline(savefile, line)) {
+        savefile.close();
+        return false;
+    }
+
+    istringstream header(line);
+    if (!(header >> scoretxt >> lives) || lives <= 0) {
+        savefile.close();
+        return false;
+    }
+
+    vector<vector<int>> loadedBricks;
+    level = 1;
+
+    while (getline(savefile, line)) {
+        istringstream rowStream(line);
+        vector<int> rowValues;
+        int val;
+        while (rowStream >> val) {
+            rowValues.push_back(val);
+        }
+        if (rowValues.size() > 1) {
+            loadedBricks.push_back(rowValues);
+        }
+        else if (rowValues.size() == 1) {
+            level = rowValues[0];
         }
     }
+
+    savefile.close();
+
+    if (loadedBricks.empty()) {
+        return false;
+    }
+
+    r = static_cast<int>(loadedBricks.size());
+    c = static_cast<int>(loadedBricks[0].size());
+    bricks = loadedBricks;
     return true;
 }
 struct LevelBtn {
@@ -134,21 +169,25 @@ struct LevelBtn {
     string levelPath;
 };
 int main() {
+    srand(static_cast<unsigned int>(time(0)));
+
     int r = 0, c = 0;
     vector<vector<int>> bricks;
     int scoretxt = 0, lives = 3, option = 0, level = 1, ballstate = 0;
     levelload(level, r, c, bricks);
-    float paddleX = 250.f, ballX = 300.f, ballY = 400.f;
+    float paddleX = 250.f, ballX = paddleX + 44.f, ballY = 638.f;
     RectangleShape paddle({ 100.f, 14.f });
     CircleShape ball(6.f);
     RectangleShape bonus({ 20.f, 20.f });
 
     bool bonusActive = false;
+    bool noSaveMsg = false;
     paddle.setPosition({ paddleX, 650.f });
     ball.setPosition({ ballX, ballY });
 
     const float BRICK_W = 60.f, BRICK_H = 25.f;
     const float BRICKS_Y = 100.f;
+    const float HUD_H = 50.f;
     Color colors[4] = {
         Color(25, 25, 45), // 0: no brick
         Color::Green,      // 1: one hit left
@@ -159,7 +198,7 @@ int main() {
     RectangleShape brick({ BRICK_W - 2, BRICK_H - 2 });
 
     // Main window
-    RenderWindow window(VideoMode({ 600, 700 }), "Block buster");
+    RenderWindow window(VideoMode({ 600, 700 }), "Block Buster");
     window.setFramerateLimit(60);
 
 
@@ -228,7 +267,18 @@ int main() {
     Text scoreText(font, "Score: 0", 24);
     scoreText.setPosition({ 10.f, 10.f });
     Text livesText(font, "Lives: 3", 24);
-    livesText.setPosition({ 10.f, 40.f });
+    livesText.setPosition({ 490.f, 10.f });
+    Text noSaveText(font, "No saved game", 22);
+    noSaveText.setFillColor(Color::Red);
+    noSaveText.setPosition({ 225.f, 610.f });
+    Text gameOverText(font, "GAME OVER", 48);
+    gameOverText.setFillColor(Color::Red);
+    gameOverText.setPosition({ 155.f, 220.f });
+    Text finalScoreText(font, "Final Score: 0", 30);
+    finalScoreText.setPosition({ 200.f, 300.f });
+    Text enterMenuText(font, "Press Enter for Menu", 24);
+    enterMenuText.setFillColor(Color::Yellow);
+    enterMenuText.setPosition({ 185.f, 540.f });
 
 
 
@@ -353,6 +403,51 @@ int main() {
             if (event->is<sf::Event::Closed>())
                 window.close();
 
+            if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>())
+            {
+                if (option == 1 && keyPressed->code == Keyboard::Key::Space && !ballstate)
+                {
+                    ballstate = 1;
+                    velocity.y = -speed;
+                    velocity.x = (rand() % 2 == 0) ? -3.f : 3.f;
+                }
+                else if (option == 1 && keyPressed->code == Keyboard::Key::Escape)
+                {
+                    ofstream savefile("savegame.txt");
+                    if (savefile.is_open())
+                    {
+                        savefile << scoretxt << " " << lives << endl;
+                        for (int i = 0; i < r; i++)
+                        {
+                            for (int j = 0; j < c; j++)
+                            {
+                                savefile << bricks[i][j] << " ";
+                            }
+                            savefile << endl;
+                        }
+                        savefile << level << endl;
+                        savefile.close();
+                        cout << "Game saved successfully." << endl;
+                        velocity = { 0.f, 0.f };
+                        option = 0;
+                        ballstate = 0;
+                        bonusActive = false;
+                    }
+                    else
+                    {
+                        cout << "Failed to save game." << endl;
+                    }
+                }
+                else if ((option == 4 || option == 5) && keyPressed->code == Keyboard::Key::Enter)
+                {
+                    option = 0;
+                }
+                else if (keyPressed->code == Keyboard::Key::Escape && option != 0 && option != 1)
+                {
+                    option = 0;
+                }
+            }
+
             if (const auto* mousePressed = event->getIf<sf::Event::MouseButtonPressed>())
             {
                 if (mousePressed->button == Mouse::Button::Left)
@@ -360,8 +455,8 @@ int main() {
                     Vector2f mousePos = window.mapPixelToCoords(mousePressed->position);
                     if (option == 0 && play.getGlobalBounds().contains(mousePos))
                     {
-                        resetter(scoretxt, lives, level, r, c, bricks, paddleX, scoreText, livesText, ballstate, paddle, ball, bonusActive);
-                        ball.setPosition({ 300.f, 400.f });
+                        noSaveMsg = false;
+                        resetter(scoretxt, lives, level, r, c, bricks, paddleX, ballX, ballY, scoreText, livesText, ballstate, paddle, ball, bonusActive);
                         velocity = { 0.f, 0.f };
 
                         option = 1;
@@ -370,6 +465,7 @@ int main() {
                     }
                     else if (option == 0 && scores.getGlobalBounds().contains(mousePos))
                     {
+                        noSaveMsg = false;
                         option = 2;
                     }
                     else if (option == 4 && retrybtn.getGlobalBounds().contains(mousePos))
@@ -377,7 +473,7 @@ int main() {
 
                         option = 1;
                         velocity = { 0.f, 0.f };
-                        resetter(scoretxt, lives, level, r, c, bricks, paddleX, scoreText, livesText, ballstate, paddle, ball, bonusActive);
+                        resetter(scoretxt, lives, level, r, c, bricks, paddleX, ballX, ballY, scoreText, livesText, ballstate, paddle, ball, bonusActive);
                     }
                     else if (option == 4 && nxtlvlbtn.getGlobalBounds().contains(mousePos))
                     {
@@ -388,8 +484,7 @@ int main() {
                         else {
                             level = 1;
                         }
-                        resetter(scoretxt, lives, level, r, c, bricks, paddleX, scoreText, livesText, ballstate, paddle, ball, bonusActive);
-                        ball.setPosition({ 300.f, 400.f });
+                        resetter(scoretxt, lives, level, r, c, bricks, paddleX, ballX, ballY, scoreText, livesText, ballstate, paddle, ball, bonusActive);
                         velocity = { 0.f, 0.f };
                         option = 1;
                     }
@@ -397,21 +492,29 @@ int main() {
                     {
                         if (loadsavegame(lives, level, scoretxt, r, c, bricks))
                         {
+                            noSaveMsg = false;
                             scoreText.setString("Score: " + to_string(scoretxt));
                             livesText.setString("Lives: " + to_string(lives));
-                            ball.setPosition({ 300.f, 400.f });
+                            paddleX = 250.f;
+                            paddle.setPosition({ paddleX, 650.f });
+                            ballX = paddleX + 44.f;
+                            ballY = 638.f;
+                            ball.setPosition({ ballX, ballY });
                             velocity = { 0.f, 0.f };
                             ballstate = 0;
+                            bonusActive = false;
                             option = 1;
                         }
                         else
                         {
+                            noSaveMsg = true;
                             cout << "No saved game found. Please start a new game." << endl;
                         }
 
                     }
                     else if (option == 0 && levels.getGlobalBounds().contains(mousePos))
                     {
+                        noSaveMsg = false;
                         option = 3; // Open levels screen
                     }
                     else if ((option == 0 || option == 2) && exit.getGlobalBounds().contains(mousePos))
@@ -446,27 +549,34 @@ int main() {
         if (option == 1 && (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Left) ||
             sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A))) {
             paddleX = paddleX - 8;
+            if (paddleX < 0.f)
+            {
+                paddleX = 0.f;
+            }
             paddle.setPosition({ (float)paddleX, 650.f });
             if (!ballstate)
             {
-                ballstate = 1;
-                velocity = { 0.f, speed };
+                ballX = paddleX + 44.f;
+                ballY = 638.f;
+                ball.setPosition({ ballX, ballY });
             }
 
         }
         if (option == 1 && (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Right) ||
             sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D))) {
             paddleX = paddleX + 8;
+            if (paddleX + 100.f > 600.f)
+            {
+                paddleX = 500.f;
+            }
             paddle.setPosition({ (float)paddleX, 650.f });
             if (!ballstate)
             {
-                ballstate = 1;
-                velocity = { 0.f, speed };
+                ballX = paddleX + 44.f;
+                ballY = 638.f;
+                ball.setPosition({ ballX, ballY });
             }
 
-        }
-        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Escape) && option != 0 && option != 1) {
-            option = 0;
         }
         window.clear();
         switch (option) {
@@ -486,6 +596,10 @@ int main() {
             window.draw(scores);
             window.draw(play);
             window.draw(continuebtn);
+            if (noSaveMsg)
+            {
+                window.draw(noSaveText);
+            }
 
             break;
         }
@@ -493,31 +607,8 @@ int main() {
         case 1: {
             window.draw(background);
             menuSound.stop();
-            if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Escape))
-            {
-                ofstream savefile("data.txt");
-                if (savefile.is_open())
-                {
-                    savefile << level << " " << scoretxt << " " << lives << " " << r << " " << c << endl;
-                    for (int i = 0; i < r; i++)
-                    {
-                        for (int j = 0; j < c; j++)
-                        {
-                            savefile << bricks[i][j] << " ";
-                        }
-                        savefile << endl;
-                    }
-                    velocity = { 0.f, 0.f };
-                    option = 0;
-                    ballstate = 0;
-                }
-                savefile.close();
-            }
-            else if (option == 2 || option == 3)
-            {
-                option = 0;
-            }
-            int bounce = 0;
+
+            // Draw bricks
             for (int rows = 0; rows < r; rows++)
             {
                 for (int cols = 0; cols < c; cols++)
@@ -528,66 +619,138 @@ int main() {
                         brick.setOutlineThickness(1.5f);      // White border thickness
                         brick.setOutlineColor(Color::White);
                         brick.setPosition({ cols * BRICK_W + 1, BRICKS_Y + rows * BRICK_H + 1 });
-
-                        FloatRect brickBounds = brick.getGlobalBounds();
-                        FloatRect ballBounds = ball.getGlobalBounds();
-                      
-
-                        if (const auto intersection = brickBounds.findIntersection(ballBounds))
-                        {
-                            float ballCenterX = ballBounds.position.x + ballBounds.size.x / 2.f;
-                            float ballCenterY = ballBounds.position.y + ballBounds.size.y / 2.f;
-                            float brickCenterX = brickBounds.position.x + brickBounds.size.x / 2.f;
-                            float brickCenterY = brickBounds.position.y + brickBounds.size.y / 2.f;
-                            bricks[rows][cols]--;
-                            scoreText.setString("Score: " + to_string(scoretxt += 10));
-
-
-                            // Create extra life bonus
-                            if (bricks[rows][cols] == 0 && !bonusActive && rand() % 8 == 0)
-                            {
-                                bonus.setPosition(brick.getPosition());
-                                bonus.setFillColor(Color::Green);
-
-                                bonusActive = true;
-                            }
-                            if (brickSound.getStatus() != Sound::Status::Playing)
-                            {
-                                brickSound.play();
-                            }
-                            if (bounce == 0)
-                            {
-                                bounce = 1;
-                                if (intersection->size.x < intersection->size.y)
-                                {
-                                    // Left or Right side hit
-                                    if (ballCenterX < brickCenterX)
-                                        velocity.x = -abs(velocity.x); // Hit LEFT side -> bounce left
-                                    else
-                                        velocity.x = abs(velocity.x);  // Hit RIGHT side -> bounce right
-                                }
-                                else
-                                {
-                                    // Top or Bottom face hit
-                                    if (ballCenterY < brickCenterY)
-                                        velocity.y = -abs(velocity.y); // Hit TOP face -> bounce up
-                                    else
-                                        velocity.y = abs(velocity.y);  // Hit BOTTOM face -> bounce down
-                                }
-                            }
-
-
-                        }
-                        if (bricks[rows][cols] > 0)
-                        {
-                            window.draw(brick);
-                        }
-
+                        window.draw(brick);
                     }
                 }
             }
 
-            ball.move(velocity);
+            // Move ball in two steps (X first, then Y) and check 4 corners against bricks
+            if (ballstate)
+            {
+                bool brickHitThisFrame[20][20] = { false };
+
+                // Step 1: X movement
+                ballX += velocity.x;
+                if (ballX < 0.f || ballX + 12.f > 600.f)
+                {
+                    ballX -= velocity.x;
+                    velocity.x = -velocity.x;
+                }
+                else
+                {
+                    float cornersX[4] = { ballX, ballX + 11.9f, ballX, ballX + 11.9f };
+                    float cornersY[4] = { ballY, ballY, ballY + 11.9f, ballY + 11.9f };
+                    bool hitX = false;
+
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float cx = cornersX[k];
+                        float cy = cornersY[k];
+                        if (cy >= BRICKS_Y && cy < BRICKS_Y + r * BRICK_H && cx >= 0.f && cx < c * BRICK_W)
+                        {
+                            int row = static_cast<int>(cy - BRICKS_Y) / static_cast<int>(BRICK_H);
+                            int col = static_cast<int>(cx) / static_cast<int>(BRICK_W);
+                            if (row >= 0 && row < r && col >= 0 && col < c && bricks[row][col] > 0)
+                            {
+                                hitX = true;
+                                if (!brickHitThisFrame[row][col])
+                                {
+                                    brickHitThisFrame[row][col] = true;
+                                    bricks[row][col]--;
+                                    if (bricks[row][col] == 0)
+                                    {
+                                        scoretxt += 50;
+                                        // Create extra life bonus
+                                        if (!bonusActive && rand() % 5 == 0)
+                                        {
+                                            bonus.setPosition({ col * BRICK_W + 1.f, BRICKS_Y + row * BRICK_H + 1.f });
+                                            bonus.setFillColor(Color::Green);
+                                            bonusActive = true;
+                                        }
+                                    }
+                                    else
+                                    {
+                                        scoretxt += 10;
+                                    }
+                                    scoreText.setString("Score: " + to_string(scoretxt));
+                                    if (brickSound.getStatus() != Sound::Status::Playing)
+                                    {
+                                        brickSound.play();
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (hitX)
+                    {
+                        ballX -= velocity.x;
+                        velocity.x = -velocity.x;
+                    }
+                }
+
+                // Step 2: Y movement
+                ballY += velocity.y;
+                if (ballY < HUD_H)
+                {
+                    ballY -= velocity.y;
+                    velocity.y = -velocity.y;
+                }
+                else
+                {
+                    float cornersX[4] = { ballX, ballX + 11.9f, ballX, ballX + 11.9f };
+                    float cornersY[4] = { ballY, ballY, ballY + 11.9f, ballY + 11.9f };
+                    bool hitY = false;
+
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float cx = cornersX[k];
+                        float cy = cornersY[k];
+                        if (cy >= BRICKS_Y && cy < BRICKS_Y + r * BRICK_H && cx >= 0.f && cx < c * BRICK_W)
+                        {
+                            int row = static_cast<int>(cy - BRICKS_Y) / static_cast<int>(BRICK_H);
+                            int col = static_cast<int>(cx) / static_cast<int>(BRICK_W);
+                            if (row >= 0 && row < r && col >= 0 && col < c && bricks[row][col] > 0)
+                            {
+                                hitY = true;
+                                if (!brickHitThisFrame[row][col])
+                                {
+                                    brickHitThisFrame[row][col] = true;
+                                    bricks[row][col]--;
+                                    if (bricks[row][col] == 0)
+                                    {
+                                        scoretxt += 50;
+                                        // Create extra life bonus
+                                        if (!bonusActive && rand() % 5 == 0)
+                                        {
+                                            bonus.setPosition({ col * BRICK_W + 1.f, BRICKS_Y + row * BRICK_H + 1.f });
+                                            bonus.setFillColor(Color::Green);
+                                            bonusActive = true;
+                                        }
+                                    }
+                                    else
+                                    {
+                                        scoretxt += 10;
+                                    }
+                                    scoreText.setString("Score: " + to_string(scoretxt));
+                                    if (brickSound.getStatus() != Sound::Status::Playing)
+                                    {
+                                        brickSound.play();
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (hitY)
+                    {
+                        ballY -= velocity.y;
+                        velocity.y = -velocity.y;
+                    }
+                }
+
+                ball.setPosition({ ballX, ballY });
+            }
 
             FloatRect paddleBounds = paddle.getGlobalBounds();
             FloatRect ballBounds = ball.getGlobalBounds();
@@ -632,14 +795,7 @@ int main() {
                 paddleX = 600.f - paddleBounds.size.x;
                 paddle.setPosition({ paddleX, 650.f });
             }
-            // Window boundary checks for ball
-            if (ballBounds.position.x <= 0.f)
-                velocity.x = abs(velocity.x);
-            if (ballBounds.position.x + ballBounds.size.x >= 600.f)
-                velocity.x = -abs(velocity.x);
-            if (ballBounds.position.y <= 0.f)
-                velocity.y = abs(velocity.y);
-            if (ballBounds.position.y >= 700.f)
+            if (ballY >= 700.f)
             {
                 if (lives > 1)
                 {
@@ -648,17 +804,22 @@ int main() {
 
                     lives--;
                     livesText.setString("Lives: " + to_string(lives));
-                    ball.setPosition({ 300.f, 400.f });
-                    velocity = { 0.f, 0.f };
                     paddleX = 250.f;
                     paddle.setPosition({ paddleX, 650.f });
+                    ballX = paddleX + 44.f;
+                    ballY = 638.f;
+                    ball.setPosition({ ballX, ballY });
+                    velocity = { 0.f, 0.f };
                     ballstate = 0;
                 }
                 else
                 {
                     gameOverSound.play();
                     scoresave(scoretxt);
-                    option = 0;
+                    ofstream clearfile("savegame.txt", ios::trunc);
+                    clearfile.close();
+                    finalScoreText.setString("Final Score: " + to_string(scoretxt));
+                    option = 5;
                     scoretxt = 0;
                     lives = 3;
                     levelload(level, r, c, bricks);
@@ -680,12 +841,16 @@ int main() {
                     }
 
                     // Snap the ball cleanly onto the top surface of the paddle so it never sinks or double-triggers
-                    ball.setPosition({ ballBounds.position.x, paddleBounds.position.y - ballBounds.size.y });
+                    ballY = paddleBounds.position.y - ballBounds.size.y;
+                    ball.setPosition({ ballX, ballY });
                     directcalc(paddleBounds, ballBounds, velocity, speed);
                 }
             }
             if (wincondition(r, c, bricks))
             {
+                scoresave(scoretxt);
+                ofstream clearfile("savegame.txt", ios::trunc);
+                clearfile.close();
                 option = 4;
             }
             window.draw(paddle);
@@ -727,13 +892,21 @@ int main() {
         }
         case 4:
         {
-            scoresave(scoretxt);
             window.draw(background);
             window.draw(winSprite);
             winscr.setString("" + to_string(scoretxt));
             window.draw(winscr);
             window.draw(retrybtn);
             window.draw(nxtlvlbtn);
+            window.draw(enterMenuText);
+            break;
+        }
+        case 5:
+        {
+            window.draw(background);
+            window.draw(gameOverText);
+            window.draw(finalScoreText);
+            window.draw(enterMenuText);
             break;
         }
         default:
