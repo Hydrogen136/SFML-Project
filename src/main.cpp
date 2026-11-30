@@ -6,6 +6,7 @@
 #include <cmath>
 #include <algorithm>
 #include <vector>
+#include <cstdlib>
 
 using namespace sf;
 using namespace std;
@@ -76,8 +77,9 @@ bool levelload(int lvl, int& r, int& c, vector<vector<int>>& bricks) {
     }
     return true;
 }
-void resetter(int &scoretxt, int &lives, int level, int &r, int &c, vector<vector<int>>& bricks, float &paddleX,Text &scrtxt,Text &livesText,int &ballstate,RectangleShape &paddle,CircleShape &ball) {
-	ballstate = 0;
+void resetter(int &scoretxt, int &lives, int level, int &r, int &c, vector<vector<int>>& bricks, float &paddleX,Text &scrtxt,Text &livesText,int &ballstate,RectangleShape &paddle,CircleShape &ball, bool& bonusActive) {
+    bonusActive = false;
+    ballstate = 0;
     // Reset score
     scoretxt = 0;
     // Reset lives
@@ -138,6 +140,9 @@ int main() {
     float paddleX = 250.f, ballX = 300.f, ballY = 400.f;
     RectangleShape paddle({ 100.f, 14.f });
     CircleShape ball(6.f);
+    RectangleShape bonus({ 20.f, 20.f });
+
+    bool bonusActive = false;
     paddle.setPosition({ paddleX, 650.f });
     ball.setPosition({ ballX, ballY });
 
@@ -354,7 +359,7 @@ int main() {
                     Vector2f mousePos = window.mapPixelToCoords(mousePressed->position);
                     if (option == 0 && play.getGlobalBounds().contains(mousePos))
                     {
-						resetter(scoretxt, lives, level, r, c, bricks, paddleX,scoreText,livesText,ballstate,paddle,ball);
+						resetter(scoretxt, lives, level, r, c, bricks, paddleX,scoreText,livesText,ballstate,paddle,ball, bonusActive);
                         ball.setPosition({ 300.f, 400.f });
                         velocity = { 0.f, 0.f };
 
@@ -371,7 +376,7 @@ int main() {
 
                         option = 1;
 						velocity = { 0.f, 0.f };
-						resetter(scoretxt, lives, level, r, c, bricks, paddleX, scoreText, livesText,ballstate,paddle,ball);
+						resetter(scoretxt, lives, level, r, c, bricks, paddleX, scoreText, livesText,ballstate,paddle,ball, bonusActive);
                     }
                     else if (option == 4 && nxtlvlbtn.getGlobalBounds().contains(mousePos))
                     {
@@ -382,7 +387,7 @@ int main() {
                         else {
                             level = 1;
                         }
-                        resetter(scoretxt, lives, level, r, c, bricks, paddleX,scoreText,livesText,ballstate,paddle,ball);
+                        resetter(scoretxt, lives, level, r, c, bricks, paddleX,scoreText,livesText,ballstate,paddle,ball, bonusActive);
                         ball.setPosition({ 300.f, 400.f });
                         velocity = { 0.f, 0.f };
 						option = 1;
@@ -534,6 +539,14 @@ int main() {
                             float brickCenterY = brickBounds.position.y + brickBounds.size.y / 2.f;
                             bricks[rows][cols]--;
                             scoreText.setString("Score: " + to_string(scoretxt += 10));
+                            // Create extra life bonus
+                            if (bricks[rows][cols] == 0 && !bonusActive && rand() % 8 == 0)
+                            {
+                                bonus.setPosition(brick.getPosition());
+                                bonus.setFillColor(Color::Green);
+
+                                bonusActive = true;
+                            }
                             if (brickSound.getStatus() != Sound::Status::Playing)
                             {
                                 brickSound.play();
@@ -574,6 +587,37 @@ int main() {
 
             FloatRect paddleBounds = paddle.getGlobalBounds();
             FloatRect ballBounds = ball.getGlobalBounds();
+
+            // Extra life bonus movement
+            if (bonusActive)
+            {
+                bonus.move({ 0.f, 3.f });
+
+                FloatRect bonusBounds = bonus.getGlobalBounds();
+
+                paddleBounds = paddle.getGlobalBounds();
+
+                // Check if paddle catches bonus
+                if (paddleBounds.findIntersection(bonusBounds))
+                {
+                    lives++;
+
+                    livesText.setString("Lives: " + to_string(lives));
+
+                    bonusActive = false;
+                }
+
+                // Remove bonus if it reaches bottom
+                if (bonus.getPosition().y > 700.f)
+                {
+                    bonusActive = false;
+                }
+
+                if (bonusActive)
+                {
+                    window.draw(bonus);
+                }
+            }
 
             // Window boundary checks for paddle
             if (paddleBounds.position.x < 0.f)
