@@ -8,12 +8,16 @@
 // =====================================================================
 
 #include <SFML/Graphics.hpp>
-#include <iostream>
+#include <SFML/Audio.hpp>
 #include <fstream>
-#include <cstdlib>
-#include <ctime>
-#include <optional>
 #include <string>
+#include <iostream>
+#include <cmath>
+#include <algorithm>
+#include <vector>
+#include <cstdlib>
+
+using namespace sf;
 using namespace std;
 
 // ---------------------------------------------------------------------
@@ -156,50 +160,70 @@ int main()
     }
     return 0;
 }
+void resetter(int &scoretxt, int &lives, int level, int &r, int &c, vector<vector<int>>& bricks, float &paddleX,Text &scrtxt,Text &livesText,int &ballstate,RectangleShape &paddle,CircleShape &ball) {
+	ballstate = 0;
+    // Reset score
+    scoretxt = 0;
+    // Reset lives
+    lives = 3;
+    // Reset paddle
+    paddleX = 250.f;
+    //setting strings 
+    scrtxt.setString("Score: " + to_string(scoretxt));
+    livesText.setString("Lives: " + to_string(lives));
+	//reseting ball and paddle positions
+	ball.setPosition({ 300.f, 400.f });             
+	paddle.setPosition({ paddleX, 650.f });
+    // Reload the selected level
+    levelload(level, r, c, bricks);
 
-
-// =====================================================================
-//  FEATURE 1 : GAME WINDOW AND GAME LOOP
-// =====================================================================
-void handleInput(sf::RenderWindow& window)
-{
-    clicked = false;
-    pressedKey = KEY_NONE;
-
-    while (const std::optional event = window.pollEvent())
-    {
-        if (event->is<sf::Event::Closed>())
-        {
-            window.close();
-        }
-        else if (const auto* mouse = event->getIf<sf::Event::MouseButtonPressed>())
-        {
-            if (mouse->button == sf::Mouse::Button::Left)
-            {
-                clickX = mouse->position.x;
-                clickY = mouse->position.y;
-                clicked = true;
-            }
-        }
-        else if (const auto* key = event->getIf<sf::Event::KeyPressed>())
-        {
-            if (key->code == sf::Keyboard::Key::Escape)     pressedKey = KEY_ESCAPE;
-            else if (key->code == sf::Keyboard::Key::Enter) pressedKey = KEY_ENTER;
-            else if (key->code == sf::Keyboard::Key::Up)    pressedKey = KEY_UP;
-            else if (key->code == sf::Keyboard::Key::Down)  pressedKey = KEY_DOWN;
-        }
-    }
 }
-
-void updateGame()
-{
-    switch (gameState)
-    {
-    case MENU:      updateMenu();      break;
-    case PLAYING:   updatePlaying();   break;
-    case GAME_OVER: updateGameOver();  break;
-    }
+bool wincondition(int r, int c, vector<vector<int>>& bricks) {
+	for (int rows = 0; rows < r; rows++)
+	{
+		for (int cols = 0; cols < c; cols++)
+		{
+			if (bricks[rows][cols] > 0)
+			{
+				return false;
+			}
+		}
+	}
+	return true;
 }
+bool loadsavegame(int &lives, int& level, int& scoretxt, int& r, int& c, vector<vector<int>>& bricks) {
+
+	ifstream savefile("data.txt");
+	if (!savefile.is_open()) {
+		cout << "Failed to load saved game data" << endl;
+		return false;
+	}
+	savefile >> level >> scoretxt >> lives >> r >> c;
+	bricks.assign(r, vector<int>(c));
+	for (int rows = 0; rows < r; rows++)
+	{
+		for (int cols = 0; cols < c; cols++)
+		{
+			savefile >> bricks[rows][cols];
+		}
+	}
+    return true;
+}
+struct LevelBtn {
+    RectangleShape shape;
+    Texture texture;
+    string levelPath;
+};
+int main() {
+    int r = 0, c = 0;
+    vector<vector<int>> bricks;
+    int scoretxt = 0, lives = 3, option = 0, level = 1, ballstate = 0;
+    levelload(level, r, c, bricks);
+    float paddleX = 250.f, ballX = 300.f, ballY = 400.f;
+    RectangleShape paddle({ 100.f, 14.f });
+    CircleShape ball(6.f);
+    paddle.setPosition({ paddleX, 650.f });
+    ball.setPosition({ ballX, ballY });
 
 void drawGame(sf::RenderWindow& window)
 {
@@ -449,91 +473,61 @@ void removeMarked()
     }
 }
 
-void dropCandies()
-{
-    for (int c = 0; c < COLS; c++)
-    {
-        int writeRow = ROWS - 1;
-        for (int r = ROWS - 1; r >= 0; r--)
-        {
-            if (board[r][c] != 0)
+            if (const auto* mousePressed = event->getIf<sf::Event::MouseButtonPressed>())
             {
-                board[writeRow][c] = board[r][c];
-                if (writeRow != r)
+                if (mousePressed->button == Mouse::Button::Left)
                 {
-                    board[r][c] = 0;
-                }
-                writeRow--;
-            }
-        }
-        // everything above writeRow is empty
-        for (int r = writeRow; r >= 0; r--)
-        {
-            board[r][c] = 0;
-        }
-    }
-}
+                    Vector2f mousePos = window.mapPixelToCoords(mousePressed->position);
+                    if (option == 0 && play.getGlobalBounds().contains(mousePos))
+                    {
+						resetter(scoretxt, lives, level, r, c, bricks, paddleX,scoreText,livesText,ballstate,paddle,ball);
+                        ball.setPosition({ 300.f, 400.f });
+                        velocity = { 0.f, 0.f };
 
-void refillBoard()
-{
-    for (int r = 0; r < ROWS; r++)
-        for (int c = 0; c < COLS; c++)
-            if (board[r][c] == 0)
-                board[r][c] = rand() % NUM_CANDY_TYPES + 1;
-}
-
-void resolveChain()
-{
-    while (findMatches() > 0)
-    {
-        removeMarked();
-        dropCandies();
-        refillBoard();
-    }
-}
+                        option = 1;
 
 
-// =====================================================================
-//  FEATURE 6 : SCORE, MOVES AND WINNING
-// =====================================================================
-void checkWinLose()
-{
-    // player wins if target is reached
-    if (score >= target)
-    {
-        playerWon = true;
-        clearSave();
-        gameState = GAME_OVER;
-    }
-    // target not reached and no moves left the player loses
-    else if (moves <= 0)
-    {
-        playerWon = false;
-        clearSave();
-        gameState = GAME_OVER;
-    }
-}
+                    }
+                    else if (option == 0 && scores.getGlobalBounds().contains(mousePos))
+                    {
+                        option = 2;
+                    }
+                    else if (option == 4 && retrybtn.getGlobalBounds().contains(mousePos))
+                    {
 
-
-// =====================================================================
-//  FEATURE 7 : MENU AND GAME STATES
-// =====================================================================
-void startNewGame()
-{
-    score = 0;
-    selRow = selCol = -1;
-
-    // if level file loads, start playing; otherwise stay on the menu
-    if (loadLevel())
-    {
-        levelError = false;
-        gameState = PLAYING;
-    }
-    else
-    {
-        levelError = true;
-    }
-}
+                        option = 1;
+						velocity = { 0.f, 0.f };
+						resetter(scoretxt, lives, level, r, c, bricks, paddleX, scoreText, livesText,ballstate,paddle,ball);
+                    }
+                    else if (option == 4 && nxtlvlbtn.getGlobalBounds().contains(mousePos))
+                    {
+                        if (level<5)
+                        {
+                            level++;
+                        }
+                        else {
+                            level = 1;
+                        }
+                        resetter(scoretxt, lives, level, r, c, bricks, paddleX,scoreText,livesText,ballstate,paddle,ball);
+                        ball.setPosition({ 300.f, 400.f });
+                        velocity = { 0.f, 0.f };
+						option = 1;
+                    }
+                    else if (option == 0 && continuebtn.getGlobalBounds().contains(mousePos))
+                    {
+                        if (loadsavegame(lives, level, scoretxt, r, c, bricks))
+                        {
+                            scoreText.setString("Score: " + to_string(scoretxt));
+                            livesText.setString("Lives: " + to_string(lives));
+                            ball.setPosition({ 300.f, 400.f });
+                            velocity = { 0.f, 0.f };
+                            ballstate = 0;
+                            option = 1;
+                        }
+                        else
+                        {
+                            cout << "No saved game found. Please start a new game." << endl;
+                        }
 
 void updateMenu()
 {
@@ -648,34 +642,38 @@ bool loadGame()
     int savedScore, savedMoves, savedTarget;
     fin >> savedScore >> savedMoves >> savedTarget;
 
-    // an empty file makes this fail
-    if (fin.fail())
-    {
-        return false;
-    }
-
-    // read into a temporary array first, so a bad file cannot damage the board
-    int temp[ROWS][COLS];
-    for (int r = 0; r < ROWS; r++)
-    {
-        for (int c = 0; c < COLS; c++)
-        {
-            fin >> temp[r][c];
-            if (fin.fail() || temp[r][c] < 0 || temp[r][c] > NUM_CANDY_TYPES)
-            {
-                return false;
-            }
-        }
-    }
-    fin.close();
-
-    for (int r = 0; r < ROWS; r++)
-        for (int c = 0; c < COLS; c++)
-            board[r][c] = temp[r][c];
-
-    score = savedScore;
-    moves = savedMoves;
-    target = savedTarget;
+                        if (const auto intersection = brickBounds.findIntersection(ballBounds) )
+                        {
+                            float ballCenterX = ballBounds.position.x + ballBounds.size.x / 2.f;
+                            float ballCenterY = ballBounds.position.y + ballBounds.size.y / 2.f;
+                            float brickCenterX = brickBounds.position.x + brickBounds.size.x / 2.f;
+                            float brickCenterY = brickBounds.position.y + brickBounds.size.y / 2.f;
+                            bricks[rows][cols]--;
+                            scoreText.setString("Score: " + to_string(scoretxt += 10));
+                            if (brickSound.getStatus() != Sound::Status::Playing)
+                            {
+                                brickSound.play();
+                            }
+                            if (bounce == 0)
+                            {
+                                bounce = 1;
+                                if (intersection->size.x < intersection->size.y)
+                                {
+                                    // Left or Right side hit
+                                    if (ballCenterX < brickCenterX)
+                                        velocity.x = -abs(velocity.x); // Hit LEFT side -> bounce left
+                                    else
+                                        velocity.x = abs(velocity.x);  // Hit RIGHT side -> bounce right
+                                }
+                                else
+                                {
+                                    // Top or Bottom face hit
+                                    if (ballCenterY < brickCenterY)
+                                        velocity.y = -abs(velocity.y); // Hit TOP face -> bounce up
+                                    else
+                                        velocity.y = abs(velocity.y);  // Hit BOTTOM face -> bounce down
+                                }
+                            }
 
     // nothing is selected after Continue
     selRow = -1;
@@ -707,22 +705,30 @@ void shuffleBoard()
 }
 
 
-// =====================================================================
-//  DRAWING  -  ALREADY DONE
-// =====================================================================
-void drawText(sf::RenderWindow& window, const string& str, float x, float y,
-    unsigned int size, sf::Color color, bool centered)
-{
-    sf::Text text(gFont, str, size);
-    text.setFillColor(color);
-    if (centered)
-    {
-        sf::FloatRect b = text.getLocalBounds();
-        text.setOrigin({ b.position.x + b.size.x / 2.f, 0.f });
-    }
-    text.setPosition({ x, y });
-    window.draw(text);
-}
+            // Window boundary checks for paddle
+            if (paddleBounds.position.x < 0.f)
+            {
+                paddleX = 0.f;
+                paddle.setPosition({ paddleX, 650.f });
+            }
+            if (paddleBounds.position.x + paddleBounds.size.x > 600.f)
+            {
+                paddleX = 600.f - paddleBounds.size.x;
+                paddle.setPosition({ paddleX, 650.f });
+            }
+            // Window boundary checks for ball
+            if (ballBounds.position.x <= 0.f)
+                velocity.x = abs(velocity.x);
+            if (ballBounds.position.x + ballBounds.size.x >= 600.f)
+                velocity.x = -abs(velocity.x);
+            if (ballBounds.position.y <= 0.f)
+                velocity.y = abs(velocity.y);
+            if (ballBounds.position.y >= 700.f)
+            {
+                if (lives > 1)
+                {
+                    lifeLostSound.stop();
+                    lifeLostSound.play();
 
 void drawHUD(sf::RenderWindow& window)
 {
