@@ -86,7 +86,7 @@ Text enterMenuText(font, "Press Enter for Menu", 24);
 Texture playbtn, levelbtn, scorebtn, exitbtn, bgTexture, logoTexture, conbtn, wintexture, retrytexture, nxtlvltexture;
 Sprite logo(logoTexture);
 RectangleShape background({ 600.f, 700.f });
-RectangleShape play({ 200.f, 50.f }), continuebtn({ 200.f, 50.f }), scores({ 200.f, 50.f }), levels({ 200.f, 50.f }), exit({ 200.f, 50.f }), retrybtn({ 175.f, 60.f }), nxtlvlbtn({ 175.f, 60.f });
+RectangleShape play({ 200.f, 50.f }), continuebtn({ 200.f, 50.f }), scores({ 200.f, 50.f }), levels({ 200.f, 50.f }), exit_btn({ 200.f, 50.f }), retrybtn({ 175.f, 60.f }), nxtlvlbtn({ 175.f, 60.f });
 Sprite winSprite(wintexture);
 Text winscr(font, "000", 36);
 LevelBtn lvlBtns[5];
@@ -369,7 +369,7 @@ void handleInput(RenderWindow& window) {
                     noSaveMsg = false;
                     option = LEVELS; // Open levels screen
                 }
-                else if ((option == MENU || option == SCORES) && exit.getGlobalBounds().contains(mousePos))
+                else if ((option == MENU || option == SCORES) && exit_btn.getGlobalBounds().contains(mousePos))
                 {
                     if (option == SCORES)
                     {
@@ -740,7 +740,7 @@ void drawGame(RenderWindow& window) {
         window.draw(background);
         window.draw(logo);
         window.draw(levels);
-        window.draw(exit);
+        window.draw(exit_btn);
         window.draw(scores);
         window.draw(play);
         window.draw(continuebtn);
@@ -803,7 +803,7 @@ void drawGame(RenderWindow& window) {
 
         window.draw(scoresTitle);
         window.draw(plyrscr);
-        window.draw(exit);
+        window.draw(exit_btn);
         break;
     }
 
@@ -962,8 +962,8 @@ int main() {
     scores.setTexture(&scorebtn);
     levels.setPosition({ 200.f, 480.f });
     levels.setTexture(&levelbtn);
-    exit.setPosition({ 200.f, 540.f });
-    exit.setTexture(&exitbtn);
+    exit_btn.setPosition({ 200.f, 540.f });
+    exit_btn.setTexture(&exitbtn);
     retrybtn.setPosition({ 220.f, 380.f });
     retrybtn.setTexture(&retrytexture);
     nxtlvlbtn.setPosition({ 220.f, 440.f });
