@@ -8,7 +8,7 @@ A classic brick-breaker arcade game built in C++ using **SFML 3.0.2** for the **
 
 * **Muhammad Abdullah Baig** (Team Lead) — `26L-2536`
 * **Zunair Nasir** — `26L-2535`
-
+* **Umar Farooq** — `26L-2531`
 ---
 
 ## Screenshot
